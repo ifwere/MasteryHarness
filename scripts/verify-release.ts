@@ -292,8 +292,8 @@ export function verifyConfigAssumptions(config: unknown, pkg: unknown): { ok: tr
 		// --x64/--arm64, so both per-arch CI jobs would build both arches and
 		// the x64 job would also emit arm64 artifacts (caught in the first
 		// release rehearsal, 2026-12-01).
-		if (!sameTargets(config.mac.target, ["dmg", "zip"])) {
-			bad(`mac.target must be exactly ["dmg", "zip"] with NO arch (${JSON.stringify(config.mac.target)}) — arch comes from the CLI; an arch list here makes every job build every arch`);
+		if (!sameTargets(config.mac.target, [{ target: "dmg" }, { target: "zip" }])) {
+			bad(`mac.target must be exactly [{target: dmg}, {target: zip}] with NO arch (${JSON.stringify(config.mac.target)}) — arch comes from the CLI; an arch list here makes every job build every arch`);
 		}
 		const macPublish = Array.isArray(config.mac.publish) ? config.mac.publish[0] : undefined;
 		if (!isPlainObject(macPublish) || macPublish.channel !== "latest-${arch}") {

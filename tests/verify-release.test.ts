@@ -184,7 +184,7 @@ describe("release gate — packaging-config drift guard", () => {
 			const pkg = label === "package name" ? { ...realPkg, name: "other" } : realPkg;
 			const verdict = verifyConfigAssumptions(config, pkg);
 			assert.ok(!verdict.ok);
-			assert.match(verdict.errors.join("\n"), /expected names no longer hold|must be exactly \["dmg", "zip"\]|would not land in the draft|would overwrite each other|no longer "learnharness"|productName is /);
+			assert.match(verdict.errors.join("\n"), /expected names no longer hold|must be exactly \[\{target: dmg\}, \{target: zip\}\]|would not land in the draft|would overwrite each other|no longer "learnharness"|productName is /);
 		});
 	}
 });

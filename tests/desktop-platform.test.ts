@@ -273,7 +273,7 @@ describe("desktop packaging policy", () => {
 	it("ships Mac arm64 + x64 (arch from the CLI), Windows NSIS x64, and both Linux x64 channels", () => {
 		// No arch in mac.target: a target-level arch list overrides the CLI's
 		// --x64/--arm64 and makes every per-arch job build both arches.
-		assert.deepEqual(config.mac.target, ["dmg", "zip"]);
+		assert.deepEqual(config.mac.target, [{ target: "dmg" }, { target: "zip" }]);
 		assert.equal(config.mac.publish[0].channel, "latest-${arch}");
 		assert.deepEqual(config.win.target, [{ target: "nsis", arch: ["x64"] }]);
 		assert.equal(config.win.signExecutable, false);
