@@ -203,7 +203,9 @@ jobs:
             macOS)
               # electron-builder's defaultArch is x64: the x64 build lands in
               # dist/mac/ with NO arch suffix; only arm64 gets dist/mac-arm64/.
-              app="dist/mac-${{ matrix.platform == 'mac-arm64' && 'arm64/' || '' }}MasteryHarness.app/Contents"
+              # Whole path per arch — a shared "dist/mac-" prefix renders as
+              # "dist/mac-MasteryHarness.app" on the x64 branch.
+              app="${{ matrix.platform == 'mac-arm64' && 'dist/mac-arm64' || 'dist/mac' }}/MasteryHarness.app/Contents"
               payload="$app/Resources/server/standalone"
               runtime="$app/MacOS/MasteryHarness"
               ;;
@@ -222,7 +224,7 @@ jobs:
         run: |
           case "$RUNNER_OS" in
             macOS)
-              app="dist/mac-${{ matrix.platform == 'mac-arm64' && 'arm64/' || '' }}MasteryHarness.app/Contents"
+              app="${{ matrix.platform == 'mac-arm64' && 'dist/mac-arm64' || 'dist/mac' }}/MasteryHarness.app/Contents"
               node scripts/smoke-demo-runtime.mjs --standalone "$app/Resources/server/standalone" --runtime "$app/MacOS/MasteryHarness" --browser
               ;;
             Windows)

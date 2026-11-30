@@ -405,7 +405,7 @@ describe("desktop release workflow", () => {
 		// electron-builder's defaultArch is x64: the x64 app lands in dist/mac/
 		// (no suffix) and only arm64 in dist/mac-arm64/.
 		const providers = packaging.steps.find(step => step.name === "Initialize packaged providers offline (host and packaged Electron Node)");
-		assert.match(providers?.run ?? "", /dist\/mac-\$\{\{ matrix\.platform == 'mac-arm64' && 'arm64\/' \|\| '' \}\}/);
+		assert.match(providers?.run ?? "", /\$\{\{ matrix\.platform == 'mac-arm64' && 'dist\/mac-arm64' \|\| 'dist\/mac' \}\}\/MasteryHarness\.app/);
 		assert.equal(packaging["runs-on"], "${{ matrix.os }}");
 		const xcodeIndex = packaging.steps.findIndex(step => step.uses === "maxim-lobanov/setup-xcode@v1");
 		assert.ok(xcodeIndex >= 0);
