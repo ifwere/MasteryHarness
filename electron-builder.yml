@@ -109,15 +109,16 @@ mac:
   # zip rides next to dmg (flipped 2026-10-08): Squirrel.Mac — Electron's
   # macOS auto-updater — installs from ZIP and cannot read DMGs. DMG is
   # for humans; ZIP + blockmap are the updater's payload.
+  # NO `arch` HERE (Intel Mac support, 2026-12-01): a target-level arch list
+  # OVERRIDES the CLI's --x64/--arm64 (electron-builder computes targets from
+  # config first), so both per-arch CI jobs would build both arches. The arch
+  # comes from release.yml's matrix (--mac --x64 / --mac --arm64). Naming
+  # follows electron-builder's defaultArch=x64: the x64 build gets NO suffix
+  # (MasteryHarness-<v>.dmg, dist/mac/), arm64 keeps its -arm64 suffix
+  # (dist/mac-arm64/) exactly as before — existing arm64 installs are unaffected.
   target:
     - target: dmg
-      arch:
-        - arm64
-        - x64
     - target: zip
-      arch:
-        - arm64
-        - x64
   # Locale trim (payload wave, 2026-09-24): English-only app — cuts
   # every non-en .lproj from the frameworks (the STT/mic entitlements
   # don't depend on locales). Revisit only if localization ever lands.

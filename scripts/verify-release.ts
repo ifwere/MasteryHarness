@@ -12,10 +12,13 @@
  * builder (app-builder-lib 26.15.3) — these are the artifacts it actually
  * emits for this repo's electron-builder.yml, not pattern guesses:
  *
- *   mac (dmg + zip, arm64 AND x64; no user artifactName there):
- *     dmg    MasteryHarness-<v>-<arch>.dmg       + .blockmap (createBlockmap)
- *     zip    MasteryHarness-<v>-<arch>-mac.zip   + .blockmap (createBlockmap;
- *            Squirrel.Mac updates from the ZIP — it IS the updater payload)
+ *   mac (dmg + zip, arm64 AND x64; no user artifactName there; no arch in
+ *        mac.target — the arch comes from the CLI so each CI job builds one):
+ *     x64    MasteryHarness-<v>.dmg / -mac.zip    — NO arch suffix: electron-
+ *            builder's defaultArch is x64, and the default arch gets none.
+ *     arm64  MasteryHarness-<v>-arm64.dmg / -arm64-mac.zip
+ *     each + .blockmap (createBlockmap; Squirrel.Mac updates from the ZIP —
+ *     it IS the updater payload)
  *     feed   latest-<arch>-mac.yml — one feed PER ARCH. mac.publish.channel is
  *            "latest-${arch}" so the two per-arch CI jobs never overwrite each
  *            other's feed on the draft; electron-updater reads its own arch's
@@ -123,11 +126,17 @@ export function checkVersion(version: unknown): { ok: true; version: string } | 
 
 /** The exact asset set the installed builder emits for this repo's config. */
 export function expectedAssets(version: string): ExpectedAssets {
-	const macArch = (arch: string) => ({
-		dmg: `${PRODUCT_NAME}-${version}-${arch}.dmg`,
-		zip: `${PRODUCT_NAME}-${version}-${arch}-mac.zip`,
-		feed: `latest-${arch}-mac.yml`,
-	});
+	// electron-builder's defaultArch is x64, and the default arch gets NO
+	// suffix in artifact names (ArchiveTarget: arch === defaultArch ? "" :
+	// "-${arch}"). The arm64 build keeps its -arm64 suffix exactly as before.
+	const macArch = (arch: "arm64" | "x64") => {
+		const suffix = arch === "x64" ? "" : `-${arch}`;
+		return {
+			dmg: `${PRODUCT_NAME}-${version}${suffix}.dmg`,
+			zip: `${PRODUCT_NAME}-${version}${suffix}-mac.zip`,
+			feed: `latest-${arch}-mac.yml`,
+		};
+	};
 	const mac = {
 		arm64: macArch("arm64"),
 		x64: macArch("x64"),
@@ -279,8 +288,12 @@ export function verifyConfigAssumptions(config: unknown, pkg: unknown): { ok: tr
 	if (!isPlainObject(config.mac)) bad("mac section missing");
 	else {
 		if (config.mac.artifactName != null) bad("mac.artifactName set — expected names no longer hold");
-		if (!sameTargets(config.mac.target, [{ target: "dmg", arch: ["arm64", "x64"] }, { target: "zip", arch: ["arm64", "x64"] }])) {
-			bad(`mac.target changed (${JSON.stringify(config.mac.target)}) — expected names no longer hold`);
+		// NO arch in mac.target: a target-level arch list overrides the CLI's
+		// --x64/--arm64, so both per-arch CI jobs would build both arches and
+		// the x64 job would also emit arm64 artifacts (caught in the first
+		// release rehearsal, 2026-12-01).
+		if (!sameTargets(config.mac.target, ["dmg", "zip"])) {
+			bad(`mac.target must be exactly ["dmg", "zip"] with NO arch (${JSON.stringify(config.mac.target)}) — arch comes from the CLI; an arch list here makes every job build every arch`);
 		}
 		const macPublish = Array.isArray(config.mac.publish) ? config.mac.publish[0] : undefined;
 		if (!isPlainObject(macPublish) || macPublish.channel !== "latest-${arch}") {

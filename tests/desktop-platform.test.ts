@@ -270,10 +270,10 @@ describe("desktop packaging policy", () => {
 		await validateConfiguration(config, { isEnabled: false });
 	});
 
-	it("ships Mac arm64 + x64, Windows NSIS x64, and both Linux x64 channels", () => {
-		assert.deepEqual(config.mac.target, [
-			{ target: "dmg", arch: ["arm64", "x64"] }, { target: "zip", arch: ["arm64", "x64"] },
-		]);
+	it("ships Mac arm64 + x64 (arch from the CLI), Windows NSIS x64, and both Linux x64 channels", () => {
+		// No arch in mac.target: a target-level arch list overrides the CLI's
+		// --x64/--arm64 and makes every per-arch job build both arches.
+		assert.deepEqual(config.mac.target, ["dmg", "zip"]);
 		assert.equal(config.mac.publish[0].channel, "latest-${arch}");
 		assert.deepEqual(config.win.target, [{ target: "nsis", arch: ["x64"] }]);
 		assert.equal(config.win.signExecutable, false);
@@ -402,6 +402,10 @@ describe("desktop release workflow", () => {
 		const macIntel = packaging.strategy?.matrix.include.find(entry => entry.platform === "mac-x64");
 		assert.equal(macIntel?.os, "macos-15-intel", "Intel mac packaging needs an x64 runner: Next traces native binaries for its build machine");
 		assert.equal(macIntel?.builder_args, "--mac --x64");
+		// electron-builder's defaultArch is x64: the x64 app lands in dist/mac/
+		// (no suffix) and only arm64 in dist/mac-arm64/.
+		const providers = packaging.steps.find(step => step.name === "Initialize packaged providers offline (host and packaged Electron Node)");
+		assert.match(providers?.run ?? "", /dist\/mac-\$\{\{ matrix\.platform == 'mac-arm64' && 'arm64\/' \|\| '' \}\}/);
 		assert.equal(packaging["runs-on"], "${{ matrix.os }}");
 		const xcodeIndex = packaging.steps.findIndex(step => step.uses === "maxim-lobanov/setup-xcode@v1");
 		assert.ok(xcodeIndex >= 0);

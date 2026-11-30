@@ -69,15 +69,15 @@ describe("release gate — expected asset inventory", () => {
 		assert.deepEqual(expectedAssets(VERSION).files, [
 			"MasteryHarness-0.2.0-arm64.dmg",
 			"MasteryHarness-0.2.0-arm64-mac.zip",
-			"MasteryHarness-0.2.0-x64.dmg",
-			"MasteryHarness-0.2.0-x64-mac.zip",
+			"MasteryHarness-0.2.0.dmg",
+			"MasteryHarness-0.2.0-mac.zip",
 			"MasteryHarness-0.2.0-x64-setup.exe",
 			"MasteryHarness-0.2.0-x86_64.AppImage",
 			"MasteryHarness-0.2.0-amd64.deb",
 			"MasteryHarness-0.2.0-arm64.dmg.blockmap",
 			"MasteryHarness-0.2.0-arm64-mac.zip.blockmap",
-			"MasteryHarness-0.2.0-x64.dmg.blockmap",
-			"MasteryHarness-0.2.0-x64-mac.zip.blockmap",
+			"MasteryHarness-0.2.0.dmg.blockmap",
+			"MasteryHarness-0.2.0-mac.zip.blockmap",
 			"MasteryHarness-0.2.0-x64-setup.exe.blockmap",
 			"latest-arm64-mac.yml",
 			"latest-x64-mac.yml",
@@ -169,7 +169,8 @@ describe("release gate — packaging-config drift guard", () => {
 		["mac artifactName", (config) => { (config.mac as Record<string, unknown>).artifactName = "${productName}-${version}.${ext}"; }],
 		["top-level artifactName", (config) => { config.artifactName = "${name}-${version}.${ext}"; }],
 		["productName", (config) => { config.productName = "learnharness"; }],
-		["mac targets", (config) => { (config.mac as Record<string, unknown>).target = [{ target: "dmg", arch: ["arm64"] }]; }],
+		["mac targets with an arch list (would make every job build both arches)", (config) => { (config.mac as Record<string, unknown>).target = [{ target: "dmg", arch: ["arm64"] }, { target: "zip", arch: ["arm64"] }]; }],
+		["mac targets missing zip", (config) => { (config.mac as Record<string, unknown>).target = ["dmg"]; }],
 		["mac publish channel", (config) => { (config.mac as Record<string, unknown>).publish = [{ provider: "github", releaseType: "draft" }]; }],
 		["win target", (config) => { (config.win as Record<string, unknown>).target = [{ target: "appx", arch: ["x64"] }]; }],
 		["linux targets", (config) => { (config.linux as Record<string, unknown>).target = [{ target: "AppImage", arch: ["x64"] }]; }],
@@ -183,7 +184,7 @@ describe("release gate — packaging-config drift guard", () => {
 			const pkg = label === "package name" ? { ...realPkg, name: "other" } : realPkg;
 			const verdict = verifyConfigAssumptions(config, pkg);
 			assert.ok(!verdict.ok);
-			assert.match(verdict.errors.join("\n"), /expected names no longer hold|would not land in the draft|would overwrite each other|no longer "learnharness"|productName is /);
+			assert.match(verdict.errors.join("\n"), /expected names no longer hold|must be exactly \["dmg", "zip"\]|would not land in the draft|would overwrite each other|no longer "learnharness"|productName is /);
 		});
 	}
 });
