@@ -3,8 +3,9 @@
  * plus CLI end-to-end runs, all offline against fixtures. The expected asset
  * names asserted here are the ones verified against the INSTALLED
  * app-builder-lib 26.15.3 (see the script header for the derivation):
- * 11 assets — 4 installers (dmg / NSIS exe / AppImage / deb), the mac
- * updater ZIP, its/exe/dmg blockmaps, and the three latest*.yml feeds.
+ * 17 assets — 5 installers (arm64 dmg / x64 dmg / NSIS exe / AppImage / deb),
+ * the two mac updater ZIPs, their/exe/dmg blockmaps, and the four latest*.yml
+ * feeds (one per mac arch + win + linux).
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -34,7 +35,7 @@ function asset(id: number, name: string, overrides: Partial<ReleaseAsset> = {}):
 	return { id, name, size: 5000, state: "uploaded", ...overrides };
 }
 
-/** The complete, healthy 11-asset draft for a version. */
+/** The complete, healthy 17-asset draft for a version. */
 function healthyRelease(version: string, tagForm: "v" | "bare" = "v"): ReleaseRecord {
 	const e = expectedAssets(version);
 	return {
@@ -45,7 +46,7 @@ function healthyRelease(version: string, tagForm: "v" | "bare" = "v"): ReleaseRe
 	};
 }
 
-/** The three update feeds exactly as app-builder-lib writes them. */
+/** The four update feeds exactly as app-builder-lib writes them. */
 function healthyFeeds(version: string, release: ReleaseRecord): Record<string, string> {
 	const byName = new Map(release.assets.map((entry) => [entry.name, entry]));
 	const feeds: Record<string, string> = {};
@@ -64,17 +65,22 @@ function healthyFeeds(version: string, release: ReleaseRecord): Record<string, s
 }
 
 describe("release gate — expected asset inventory", () => {
-	it("is exactly the 11 verified builder outputs for the version", () => {
+	it("is exactly the 17 verified builder outputs for the version", () => {
 		assert.deepEqual(expectedAssets(VERSION).files, [
 			"MasteryHarness-0.2.0-arm64.dmg",
 			"MasteryHarness-0.2.0-arm64-mac.zip",
+			"MasteryHarness-0.2.0-x64.dmg",
+			"MasteryHarness-0.2.0-x64-mac.zip",
 			"MasteryHarness-0.2.0-x64-setup.exe",
 			"MasteryHarness-0.2.0-x86_64.AppImage",
 			"MasteryHarness-0.2.0-amd64.deb",
 			"MasteryHarness-0.2.0-arm64.dmg.blockmap",
 			"MasteryHarness-0.2.0-arm64-mac.zip.blockmap",
+			"MasteryHarness-0.2.0-x64.dmg.blockmap",
+			"MasteryHarness-0.2.0-x64-mac.zip.blockmap",
 			"MasteryHarness-0.2.0-x64-setup.exe.blockmap",
-			"latest-mac.yml",
+			"latest-arm64-mac.yml",
+			"latest-x64-mac.yml",
 			"latest.yml",
 			"latest-linux.yml",
 		]);
@@ -164,6 +170,7 @@ describe("release gate — packaging-config drift guard", () => {
 		["top-level artifactName", (config) => { config.artifactName = "${name}-${version}.${ext}"; }],
 		["productName", (config) => { config.productName = "learnharness"; }],
 		["mac targets", (config) => { (config.mac as Record<string, unknown>).target = [{ target: "dmg", arch: ["arm64"] }]; }],
+		["mac publish channel", (config) => { (config.mac as Record<string, unknown>).publish = [{ provider: "github", releaseType: "draft" }]; }],
 		["win target", (config) => { (config.win as Record<string, unknown>).target = [{ target: "appx", arch: ["x64"] }]; }],
 		["linux targets", (config) => { (config.linux as Record<string, unknown>).target = [{ target: "AppImage", arch: ["x64"] }]; }],
 		["publish provider", (config) => { config.publish = [{ provider: "github", releaseType: "prerelease" }]; }],
@@ -176,7 +183,7 @@ describe("release gate — packaging-config drift guard", () => {
 			const pkg = label === "package name" ? { ...realPkg, name: "other" } : realPkg;
 			const verdict = verifyConfigAssumptions(config, pkg);
 			assert.ok(!verdict.ok);
-			assert.match(verdict.errors.join("\n"), /expected names no longer hold|would not land in the draft|no longer "learnharness"|productName is /);
+			assert.match(verdict.errors.join("\n"), /expected names no longer hold|would not land in the draft|would overwrite each other|no longer "learnharness"|productName is /);
 		});
 	}
 });
@@ -265,17 +272,20 @@ describe("release gate — update feeds", () => {
 		}, /size 4999 ≠ release asset size 5000/],
 		["mac ZIP not first (legacy path/sha512 would mislead the updater)", (feeds) => {
 			const e = expectedAssets(VERSION);
-			feeds["latest-mac.yml"] = feeds["latest-mac.yml"]!.replace(
-				`files:\n  - url: ${e.mac.zip}\n    sha512: ${sha512(e.mac.zip)}\n    size: 5000\n  - url: ${e.mac.dmg}\n    sha512: ${sha512(e.mac.dmg)}\n    size: 5000\n`,
-				`files:\n  - url: ${e.mac.dmg}\n    sha512: ${sha512(e.mac.dmg)}\n    size: 5000\n  - url: ${e.mac.zip}\n    sha512: ${sha512(e.mac.zip)}\n    size: 5000\n`,
-			).replace(`path: ${e.mac.zip}\nsha512: ${sha512(e.mac.zip)}\n`, `path: ${e.mac.dmg}\nsha512: ${sha512(e.mac.dmg)}\n`);
+			const { dmg, zip, feed } = e.mac.arm64;
+			feeds[feed] = feeds[feed]!.replace(
+				`files:\n  - url: ${zip}\n    sha512: ${sha512(zip)}\n    size: 5000\n  - url: ${dmg}\n    sha512: ${sha512(dmg)}\n    size: 5000\n`,
+				`files:\n  - url: ${dmg}\n    sha512: ${sha512(dmg)}\n    size: 5000\n  - url: ${zip}\n    sha512: ${sha512(zip)}\n    size: 5000\n`,
+			).replace(`path: ${zip}\nsha512: ${sha512(zip)}\n`, `path: ${dmg}\nsha512: ${sha512(dmg)}\n`);
 		}, /files\[0\] must be/],
 		["mac legacy path pointing away from files[0]", (feeds) => {
 			const e = expectedAssets(VERSION);
-			feeds["latest-mac.yml"] = feeds["latest-mac.yml"]!.replace(`path: ${e.mac.zip}`, `path: ${e.mac.dmg}`);
+			const { dmg, zip, feed } = e.mac.arm64;
+			feeds[feed] = feeds[feed]!.replace(`path: ${zip}`, `path: ${dmg}`);
 		}, /top-level path is/],
 		["mac legacy sha512 not matching files[0]", (feeds) => {
-			feeds["latest-mac.yml"] = feeds["latest-mac.yml"]!.replace(`sha512: ${sha512("MasteryHarness-0.2.0-arm64-mac.zip")}\nreleaseDate`, `sha512: ${sha512("tampered")}\nreleaseDate`);
+			const { zip, feed } = expectedAssets(VERSION).mac.arm64;
+			feeds[feed] = feeds[feed]!.replace(`sha512: ${sha512(zip)}\nreleaseDate`, `sha512: ${sha512("tampered")}\nreleaseDate`);
 		}, /top-level sha512 does not match/],
 		["missing deb entry in latest-linux.yml", (feeds) => {
 			const e = expectedAssets(VERSION);
@@ -285,7 +295,8 @@ describe("release gate — update feeds", () => {
 		}, /must reference exactly/],
 		["extra entry in latest.yml", (feeds) => {
 			const e = expectedAssets(VERSION);
-			feeds["latest.yml"] = feeds["latest.yml"]!.replace("path:", `  - url: ${e.mac.zip}\n    sha512: ${sha512(e.mac.zip)}\n    size: 5000\npath:`);
+			const zip = e.mac.arm64.zip;
+			feeds["latest.yml"] = feeds["latest.yml"]!.replace("path:", `  - url: ${zip}\n    sha512: ${sha512(zip)}\n    size: 5000\npath:`);
 		}, /must reference exactly/],
 		["garbage sha512", (feeds) => {
 			const e = expectedAssets(VERSION);
@@ -322,7 +333,7 @@ describe("release gate — workflow wiring", () => {
 	});
 
 	it("exposes the elevated token only to the two API-reading steps", () => {
-		const readers = ["List every release, drafts included", "Download the three update feeds"];
+		const readers = ["List every release, drafts included", "Download the four update feeds"];
 		for (const step of verify.steps) {
 			if (readers.includes(step.name)) assert.equal(step.env?.GH_TOKEN, "${{ github.token }}");
 			else assert.equal(step.env?.GH_TOKEN, undefined, String(step.name ?? step.uses));
@@ -354,10 +365,10 @@ describe("release gate — workflow wiring", () => {
 		}
 	});
 
-	it("download step fetches exactly the three update feeds from the selected draft", () => {
-		const download = verify.steps.find((step: any) => step.name === "Download the three update feeds");
+	it("download step fetches exactly the four update feeds from the selected draft", () => {
+		const download = verify.steps.find((step: any) => step.name === "Download the four update feeds");
 		assert.ok(download);
-		for (const feed of ["latest-mac.yml", "latest.yml", "latest-linux.yml"]) assert.ok(download.run.includes(feed));
+		for (const feed of ["latest-arm64-mac.yml", "latest-x64-mac.yml", "latest.yml", "latest-linux.yml"]) assert.ok(download.run.includes(feed));
 		assert.match(download.run, /releases\/assets\/\$id/);
 	});
 });

@@ -12,13 +12,15 @@
  * builder (app-builder-lib 26.15.3) — these are the artifacts it actually
  * emits for this repo's electron-builder.yml, not pattern guesses:
  *
- *   mac (dmg + zip, arm64; no user artifactName there):
- *     dmg    MasteryHarness-<v>-arm64.dmg       + .blockmap (createBlockmap)
- *     zip    MasteryHarness-<v>-arm64-mac.zip   + .blockmap (createBlockmap;
+ *   mac (dmg + zip, arm64 AND x64; no user artifactName there):
+ *     dmg    MasteryHarness-<v>-<arch>.dmg       + .blockmap (createBlockmap)
+ *     zip    MasteryHarness-<v>-<arch>-mac.zip   + .blockmap (createBlockmap;
  *            Squirrel.Mac updates from the ZIP — it IS the updater payload)
- *     feed   latest-mac.yml — files[0] is the ZIP (writeUpdateInfoFiles
- *            sorts zip first) and the legacy top-level path/sha512 point
- *            at it.
+ *     feed   latest-<arch>-mac.yml — one feed PER ARCH. mac.publish.channel is
+ *            "latest-${arch}" so the two per-arch CI jobs never overwrite each
+ *            other's feed on the draft; electron-updater reads its own arch's
+ *            channel from app-update.yml. files[0] is the ZIP (writeUpdateInfoFiles
+ *            sorts zip first) and the legacy top-level path/sha512 point at it.
  *   win (nsis x64; artifactName "${productName}-${version}-${arch}-setup.${ext}"):
  *     exe    MasteryHarness-<v>-x64-setup.exe   + .blockmap (createBlockmap)
  *     feed   latest.yml — a single file entry, the exe.
@@ -87,10 +89,13 @@ export type DraftSelection =
 	| { ok: true; release: ReleaseRecord; warnings: string[] }
 	| Failures;
 
-/** The full expected asset inventory for one version (11 files). */
+/** The full expected asset inventory for one version (17 files). */
 export type ExpectedAssets = {
 	version: string;
-	mac: { dmg: string; zip: string; feed: string };
+	mac: {
+		arm64: { dmg: string; zip: string; feed: string };
+		x64: { dmg: string; zip: string; feed: string };
+	};
 	win: { exe: string; feed: string };
 	linux: { appImage: string; deb: string; feed: string };
 	/** Every asset name the draft must hold, and no others. */
@@ -118,10 +123,14 @@ export function checkVersion(version: unknown): { ok: true; version: string } | 
 
 /** The exact asset set the installed builder emits for this repo's config. */
 export function expectedAssets(version: string): ExpectedAssets {
+	const macArch = (arch: string) => ({
+		dmg: `${PRODUCT_NAME}-${version}-${arch}.dmg`,
+		zip: `${PRODUCT_NAME}-${version}-${arch}-mac.zip`,
+		feed: `latest-${arch}-mac.yml`,
+	});
 	const mac = {
-		dmg: `${PRODUCT_NAME}-${version}-arm64.dmg`,
-		zip: `${PRODUCT_NAME}-${version}-arm64-mac.zip`,
-		feed: "latest-mac.yml",
+		arm64: macArch("arm64"),
+		x64: macArch("x64"),
 	};
 	const win = {
 		exe: `${PRODUCT_NAME}-${version}-x64-setup.exe`,
@@ -134,13 +143,13 @@ export function expectedAssets(version: string): ExpectedAssets {
 	};
 	// Sidecar differential-update blockmaps: emitted for dmg, mac zip and
 	// NSIS exe (createBlockmap); AppImage/deb have none in app-builder-lib 26.15.3.
-	const blockmaps = [mac.dmg, mac.zip, win.exe].map((name) => `${name}.blockmap`);
+	const blockmaps = [mac.arm64.dmg, mac.arm64.zip, mac.x64.dmg, mac.x64.zip, win.exe].map((name) => `${name}.blockmap`);
 	return {
 		version,
 		mac,
 		win,
 		linux,
-		files: [mac.dmg, mac.zip, win.exe, linux.appImage, linux.deb, ...blockmaps, mac.feed, win.feed, linux.feed],
+		files: [mac.arm64.dmg, mac.arm64.zip, mac.x64.dmg, mac.x64.zip, win.exe, linux.appImage, linux.deb, ...blockmaps, mac.arm64.feed, mac.x64.feed, win.feed, linux.feed],
 	};
 }
 
@@ -270,8 +279,12 @@ export function verifyConfigAssumptions(config: unknown, pkg: unknown): { ok: tr
 	if (!isPlainObject(config.mac)) bad("mac section missing");
 	else {
 		if (config.mac.artifactName != null) bad("mac.artifactName set — expected names no longer hold");
-		if (!sameTargets(config.mac.target, [{ target: "dmg", arch: ["arm64"] }, { target: "zip", arch: ["arm64"] }])) {
+		if (!sameTargets(config.mac.target, [{ target: "dmg", arch: ["arm64", "x64"] }, { target: "zip", arch: ["arm64", "x64"] }])) {
 			bad(`mac.target changed (${JSON.stringify(config.mac.target)}) — expected names no longer hold`);
+		}
+		const macPublish = Array.isArray(config.mac.publish) ? config.mac.publish[0] : undefined;
+		if (!isPlainObject(macPublish) || macPublish.channel !== "latest-${arch}") {
+			bad(`mac.publish[0].channel must be "latest-\${arch}" (${JSON.stringify(config.mac.publish)}) — the two per-arch mac jobs would overwrite each other's latest-mac.yml`);
 		}
 	}
 	if (!isPlainObject(config.win)) bad("win section missing");
@@ -340,8 +353,11 @@ type FeedExpectation = {
 };
 
 export function feedExpectations(expected: ExpectedAssets): FeedExpectation[] {
+	const macFeed = (arch: "arm64" | "x64"): FeedExpectation =>
+		({ file: expected.mac[arch].feed, urls: [expected.mac[arch].zip, expected.mac[arch].dmg], first: expected.mac[arch].zip });
 	return [
-		{ file: expected.mac.feed, urls: [expected.mac.zip, expected.mac.dmg], first: expected.mac.zip },
+		macFeed("arm64"),
+		macFeed("x64"),
 		{ file: expected.win.feed, urls: [expected.win.exe] },
 		{ file: expected.linux.feed, urls: [expected.linux.appImage, expected.linux.deb] },
 	];
@@ -590,7 +606,7 @@ function main(argv: string[]): number {
 	const assets = verifyAssets(selection.release, expected);
 	if (!assets.ok) errors.push(...assets.errors);
 	const files: Record<string, string> = {};
-	for (const name of [expected.mac.feed, expected.win.feed, expected.linux.feed]) {
+	for (const name of feedExpectations(expected).map((expectation) => expectation.file)) {
 		try {
 			files[name] = fs.readFileSync(path.join(metadataDir, name), "utf8");
 		} catch {
@@ -602,7 +618,8 @@ function main(argv: string[]): number {
 	if (errors.length > 0) return fail(errors);
 	const present = expected.files.filter((name) => selection.release.assets.some((asset) => asset.name === name));
 	console.log(`assets: ${present.length}/${expected.files.length} expected files present, non-zero size, and "uploaded"`);
-	console.log(`feeds: ${expected.mac.feed}, ${expected.win.feed}, ${expected.linux.feed} parse, carry version ${start.version}, and reference only uploaded assets by exact name`);
+	const feedNames = feedExpectations(expected).map((expectation) => expectation.file).join(", ");
+	console.log(`feeds: ${feedNames} parse, carry version ${start.version}, and reference only uploaded assets by exact name`);
 	console.log(`OK: draft for ${start.tag} is complete and consistent — ready for the owner to review and publish.`);
 	return 0;
 }

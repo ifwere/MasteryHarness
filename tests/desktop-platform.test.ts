@@ -270,10 +270,11 @@ describe("desktop packaging policy", () => {
 		await validateConfiguration(config, { isEnabled: false });
 	});
 
-	it("ships Mac arm64, Windows NSIS x64, and both Linux x64 channels", () => {
+	it("ships Mac arm64 + x64, Windows NSIS x64, and both Linux x64 channels", () => {
 		assert.deepEqual(config.mac.target, [
-			{ target: "dmg", arch: ["arm64"] }, { target: "zip", arch: ["arm64"] },
+			{ target: "dmg", arch: ["arm64", "x64"] }, { target: "zip", arch: ["arm64", "x64"] },
 		]);
+		assert.equal(config.mac.publish[0].channel, "latest-${arch}");
 		assert.deepEqual(config.win.target, [{ target: "nsis", arch: ["x64"] }]);
 		assert.equal(config.win.signExecutable, false);
 		assert.equal(config.win.verifyUpdateCodeSignature, false);
@@ -398,6 +399,9 @@ describe("desktop release workflow", () => {
 		const mac = packaging.strategy?.matrix.include.find(entry => entry.platform === "mac-arm64");
 		assert.equal(mac?.os, "macos-26", "actool's .icon compiler needs macOS 26 host frameworks, not just newer Xcode");
 		assert.equal(mac?.builder_args, "--mac --arm64");
+		const macIntel = packaging.strategy?.matrix.include.find(entry => entry.platform === "mac-x64");
+		assert.equal(macIntel?.os, "macos-15-intel", "Intel mac packaging needs an x64 runner: Next traces native binaries for its build machine");
+		assert.equal(macIntel?.builder_args, "--mac --x64");
 		assert.equal(packaging["runs-on"], "${{ matrix.os }}");
 		const xcodeIndex = packaging.steps.findIndex(step => step.uses === "maxim-lobanov/setup-xcode@v1");
 		assert.ok(xcodeIndex >= 0);
@@ -410,6 +414,8 @@ describe("desktop release workflow", () => {
 		const ci = yaml.load(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 		const ciMac = ci.jobs.standalone?.strategy?.matrix.include.find(entry => entry.platform === "mac-arm64");
 		assert.equal(ciMac?.os, "macos-15", "ordinary CI keeps older macOS build/boot coverage");
+		const ciMacIntel = ci.jobs.standalone?.strategy?.matrix.include.find(entry => entry.platform === "mac-x64");
+		assert.equal(ciMacIntel?.os, "macos-15-intel", "ordinary CI also builds and boots the x64 standalone");
 	});
 
 	it("creates exactly one unpublished draft when none matches", async () => {

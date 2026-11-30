@@ -1,5 +1,7 @@
 # MasteryHarness
 
+**Fork from upstream. Minor change: just adding Intel support.**
+
 **An agent harness for learning. A fork of [LearnHarness](https://github.com/amosblomqvist/learnharness).**
 
 <p>

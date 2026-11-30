@@ -1,4 +1,4 @@
-# electron-builder config — MasteryHarness desktop (macOS arm64; Windows/Linux x64).
+# electron-builder config — MasteryHarness desktop (macOS arm64 + x64; Windows/Linux x64).
 #
 # Shape (fact-checked 2026-09-17):
 #   - the app's real server (.next/standalone, curated by
@@ -113,9 +113,11 @@ mac:
     - target: dmg
       arch:
         - arm64
+        - x64
     - target: zip
       arch:
         - arm64
+        - x64
   # Locale trim (payload wave, 2026-09-24): English-only app — cuts
   # every non-en .lproj from the frameworks (the STT/mic entitlements
   # don't depend on locales). Revisit only if localization ever lands.
@@ -136,6 +138,21 @@ mac:
   # Adds minutes per build (Apple's scan queue). Verification battery:
   # codesign --verify --deep / spctl --assess / stapler validate.
   notarize: true
+  # Per-arch updater feeds (Intel Mac support, 2026-11-30): arm64 and x64 are
+  # packaged by SEPARATE CI jobs on different runners; without this both would
+  # write latest-mac.yml and the second upload would clobber the first
+  # (electron-builder #5592). "${arch}" expands per build →
+  # latest-arm64-mac.yml / latest-x64-mac.yml; electron-updater reads the
+  # channel baked into app-update.yml at install time.
+  # MIGRATION NOTE: installs of versions before this change have channel
+  # "latest" baked in and look for latest-mac.yml, which no longer ships —
+  # they must update manually once from the Releases page.
+  publish:
+    - provider: github
+      owner: wangdepin
+      repo: MasteryHarness
+      releaseType: draft
+      channel: "latest-${arch}"
 dmg:
   title: "${productName} ${version}"
   # Owner artwork: 540×380 at 1×; the sibling background@2x.png is
