@@ -89,7 +89,7 @@ export type DraftSelection =
 	| { ok: true; release: ReleaseRecord; warnings: string[] }
 	| Failures;
 
-/** The full expected asset inventory for one version (17 files). */
+/** The full expected asset inventory for one version (16 files). */
 export type ExpectedAssets = {
 	version: string;
 	mac: {

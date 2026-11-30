@@ -3,7 +3,7 @@
  * plus CLI end-to-end runs, all offline against fixtures. The expected asset
  * names asserted here are the ones verified against the INSTALLED
  * app-builder-lib 26.15.3 (see the script header for the derivation):
- * 17 assets — 5 installers (arm64 dmg / x64 dmg / NSIS exe / AppImage / deb),
+ * 16 assets — 5 installers (arm64 dmg / x64 dmg / NSIS exe / AppImage / deb),
  * the two mac updater ZIPs, their/exe/dmg blockmaps, and the four latest*.yml
  * feeds (one per mac arch + win + linux).
  */
@@ -35,7 +35,7 @@ function asset(id: number, name: string, overrides: Partial<ReleaseAsset> = {}):
 	return { id, name, size: 5000, state: "uploaded", ...overrides };
 }
 
-/** The complete, healthy 17-asset draft for a version. */
+/** The complete, healthy 16-asset draft for a version. */
 function healthyRelease(version: string, tagForm: "v" | "bare" = "v"): ReleaseRecord {
 	const e = expectedAssets(version);
 	return {
@@ -65,7 +65,7 @@ function healthyFeeds(version: string, release: ReleaseRecord): Record<string, s
 }
 
 describe("release gate — expected asset inventory", () => {
-	it("is exactly the 17 verified builder outputs for the version", () => {
+	it("is exactly the 16 verified builder outputs for the version", () => {
 		assert.deepEqual(expectedAssets(VERSION).files, [
 			"MasteryHarness-0.2.0-arm64.dmg",
 			"MasteryHarness-0.2.0-arm64-mac.zip",
@@ -419,7 +419,7 @@ describe("release gate — CLI (offline, repo config)", () => {
 		try {
 			const result = run(["verify", path.join(root, "releases.json"), path.join(root, "metadata"), "--tag", TAG]);
 			assert.equal(result.status, 0, String(result.stderr));
-			assert.match(result.stdout, /11\/11 expected files present/);
+			assert.match(result.stdout, /16\/16 expected files present/);
 			assert.ok(result.stdout.includes(`OK: draft for ${TAG} is complete`));
 		} finally {
 			fs.rmSync(root, { recursive: true, force: true });
